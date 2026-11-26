@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root { font-family: "Cairo", "Segoe UI", sans-serif; color: #18231f; background: #f5f7f4; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input { font: inherit; }
+.app-shell { max-width: 1180px; margin: 0 auto; padding: 30px 34px 56px; }
+.topbar { display:flex; align-items:center; gap:13px; padding-bottom:24px; border-bottom:1px solid #e4eae5; }
+.brand-mark { width:46px;height:46px;border-radius:15px;background:#174b3b;color:#fff;display:grid;place-items:center; }
+.eyebrow,.section-kicker { color:#648074; font-size:12px; font-weight:700; }
+h1,h2,h3,p { margin-top:0; }
+h1 { font-size:20px; margin:1px 0 0; }
+.topbar-spacer { flex:1; }
+.currency-pill,.rate-chip { border:1px solid #dce7df; background:#fff; border-radius:999px; padding:8px 13px; color:#446b59; font-size:12px; font-weight:700; }
+.intro { display:flex;justify-content:space-between;align-items:center;padding:32px 0 24px; }
+.intro h2 { font-size:26px;margin:7px 0 8px;letter-spacing:-.5px; }
+.intro p { color:#718078;margin:0;font-size:14px; }
+.intro-icon,.result-icon { width:62px;height:62px;border-radius:20px;background:#e3eee7;color:#235a43;display:grid;place-items:center; }
+.card { background:#fff;border:1px solid #e5ebe6;border-radius:17px;padding:21px;box-shadow:0 4px 18px rgba(26,55,40,.035); }
+.nisab-card { display:grid;grid-template-columns:1fr 260px;column-gap:22px;align-items:center;background:#fbfdfb; }
+.card-heading { display:flex;align-items:center;gap:12px;grid-column:1 / -1;margin-bottom:18px; }
+.heading-icon,.asset-icon { width:40px;height:40px;border-radius:13px;background:#e9f2ec;color:#286047;display:grid;place-items:center;flex-shrink:0; }
+.card-heading h3,.asset-heading h3 { font-size:15px;margin:0 0 3px; }
+.card-heading p,.asset-heading p { font-size:12px;color:#849188;margin:0; }
+.field-label { display:block;font-size:12px;font-weight:700;color:#53645a;margin:13px 0 7px; }
+input:not([type=checkbox]) { width:100%;height:43px;border:1px solid #dce5de;border-radius:10px;padding:0 12px;background:#fff;color:#1d3026;outline:none; }
+input:focus { border-color:#4c8b69;box-shadow:0 0 0 3px #4c8b691a; }
+.nisab-value { color:#315e48;font-weight:700;font-size:13px;align-self:end;padding-bottom:2px; }
+.nisab-value small { display:block;font-weight:400;color:#87958c;font-size:11px;margin-top:4px; }
+.section-title { display:flex;justify-content:space-between;align-items:end;margin:30px 0 15px; }
+.section-title h2,.result-top h2 { font-size:20px;margin:4px 0 0; }
+.asset-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px; }
+.asset-card { padding:19px; }
+.asset-heading { display:flex;align-items:center;gap:11px; }
+.hint { font-size:12px;color:#78867d;line-height:1.8;min-height:42px;margin:13px 0 7px; }
+.checkbox-row { display:flex;align-items:center;gap:9px;margin-top:15px;font-size:12px;color:#52645a;cursor:pointer; }
+.checkbox-row input { accent-color:#286047;width:16px;height:16px; }
+.result-card { margin-top:18px;background:#143f32;color:#fff;border:0;padding:25px; }
+.result-top { display:flex;justify-content:space-between;align-items:center; }
+.result-card .section-kicker { color:#b1d1bd; }
+.result-card h2 { color:#fff; }
+.result-icon { background:#285746;color:#d4eadb; }
+.total-amount { font-size:36px;font-weight:800;letter-spacing:-1px;margin:19px 0 2px; }
+.result-caption { font-size:12px;color:#c2d6ca;margin:0 0 18px; }
+.result-breakdown { border-top:1px solid #ffffff25; }
+.breakdown-row { display:flex;justify-content:space-between;align-items:center;gap:15px;padding:12px 0;border-bottom:1px solid #ffffff20;font-size:13px; }
+.breakdown-row small { display:block;color:#b9d0c2;font-size:11px;margin-top:3px; }
+.result-actions { display:flex;gap:10px;margin-top:19px;flex-wrap:wrap; }
+.button { display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;border:0;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer; }
+.button-primary { background:#d7eddd;color:#153f31; }
+.button-primary:hover { background:#c5e3ce; }
+.button-secondary { background:#ffffff1c;color:#fff;border:1px solid #ffffff35; }
+.button-ghost { background:transparent;color:inherit; }
+.status-note { color:#d9f0df;font-size:12px;margin:12px 0 0; }
+.disclaimer { margin-top:18px;background:#fffdf8;border-color:#eee7d7; }
+.disclaimer-title { display:flex;align-items:center;gap:9px;color:#8b6c31; }
+.disclaimer-title h3 { margin:0;font-size:15px;color:#584b30; }
+.disclaimer p { color:#6d685d;font-size:12px;line-height:2;margin:13px 0; }
+.source-links { display:flex;gap:10px;flex-wrap:wrap;padding-top:8px; }
+.source-links a { color:#286047;font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:3px; }
+.footer-note { display:block;margin-top:20px;color:#a29a87;font-size:10px; }
+@media(max-width:760px) {
+  .app-shell { padding:20px 15px 35px; }
+  .intro h2 { font-size:21px; }
+  .intro-icon { display:none; }
+  .nisab-card { grid-template-columns:1fr; }
+  .nisab-value { margin-top:13px; }
+  .asset-grid { grid-template-columns:1fr; }
+  .section-title { align-items:start;gap:12px;flex-direction:column; }
+  .total-amount { font-size:29px; }
+}
