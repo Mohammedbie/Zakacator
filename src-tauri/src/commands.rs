@@ -1,17 +1,17 @@
-use serde::Serialize;
 use crate::domain::{self, AssetInput, CalculationResult};
 
 #[tauri::command]
-pub fn calculate_zakat(assets: Vec<AssetInput>) -> Result<CalculationResult, String> {
+pub fn calculate_zakat(
+    assets: Vec<AssetInput>,
+    gold_gram_price: String,
+) -> Result<CalculationResult, String> {
     if assets.len() > 20 {
         return Err("عدد بنود الأصول يتجاوز الحد المسموح".to_string());
     }
-    if assets.iter().any(|a| !a.value.is_finite() || !a.debt.is_finite()
-        || !a.nisab_value.is_finite() || a.value < 0.0 || a.debt < 0.0 || a.nisab_value <= 0.0) {
-        return Err("توجد قيمة مالية غير صالحة".to_string());
-    }
-    Ok(domain::calculate(assets))
+    domain::calculate(assets, &gold_gram_price).map_err(|error| error.message())
 }
+
+use serde::Serialize;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

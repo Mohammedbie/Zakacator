@@ -1,11 +1,24 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Calculator, Coins, Gem, House, Landmark, Info, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { calculateZakat } from "@/lib/calculator";
-import type { AssetInput, AssetKind } from "@/lib/calculator";
-import { formatEgp, parseAmount } from "@/lib/format";
+import { formatEgpMinor } from "@/lib/format";
+
+type AssetKind = "cash" | "property" | "gold" | "silver";
+type CalculationItem = {
+  label: string;
+  netValueMinor: string;
+  nisabMinor: string | null;
+  eligible: boolean;
+  zakatMinor: string;
+  reason: string;
+};
+type CalculationResult = {
+  items: CalculationItem[];
+  totalZakatMinor: string;
+  totalEligibleValueMinor: string;
+};
 
 type Fields = { value: string; nisab: string; debt: string; hawl: boolean };
 const initial: Record<AssetKind, Fields> = {
@@ -25,39 +38,46 @@ const cards: { kind: AssetKind; title: string; subtitle: string; icon: typeof Co
 export default function App() {
   const [fields, setFields] = useState(initial);
   const [goldGramPrice, setGoldGramPrice] = useState("");
-  const [notice, setNotice] = useState("");
-  const [backendResult, setBackendResult] = useState<{ totalZakat: number } | null>(null);
-
-  const cashNisab = useMemo(() => 85 * parseAmount(goldGramPrice), [goldGramPrice]);
-
-  const inputs: AssetInput[] = cards.map(({ kind, title }) => {
-    const f = fields[kind];
-    const nisab = kind === "silver" ? parseAmount(f.nisab) : kind === "gold" ? parseAmount(f.nisab) : cashNisab;
-    return {
-      kind,
-      label: title,
-      value: parseAmount(f.value),
-      nisabValue: nisab,
-      debt: parseAmount(f.debt),
-      hawlComplete: f.hawl,
-    };
-  });
-  const result = calculateZakat(inputs);
+  const [result, setResult] = useState<CalculationResult | null>(null);
+  const [error, setError] = useState("");
+  const [isCalculating, setIsCalculating] = useState(false);
 
   function update(kind: AssetKind, key: keyof Fields, value: string | boolean) {
     setFields((old) => ({ ...old, [kind]: { ...old[kind], [key]: value } }));
-    setBackendResult(null);
+    setResult(null);
+    setError("");
   }
 
   async function calculateWithRust() {
+    setIsCalculating(true);
+    setError("");
     try {
-      const response = await invoke<{ totalZakat: number }>("calculate_zakat", { assets: inputs });
-      setBackendResult(response);
-      setNotice("تم الحساب باستخدام محرك Rust.");
-    } catch {
-      setNotice("تعذر الاتصال بمحرك Rust. يتم عرض نتيجة الحساب المحلي في الواجهة.");
-      setBackendResult(null);
+      const assets = cards.map(({ kind, title }) => ({
+        kind,
+        label: title,
+        value: fields[kind].value,
+        nisabValue: kind === "gold" || kind === "silver" ? fields[kind].nisab : "",
+        debt: fields[kind].debt,
+        hawlComplete: fields[kind].hawl,
+      }));
+      const response = await invoke<CalculationResult>("calculate_zakat", {
+        assets,
+        goldGramPrice,
+      });
+      setResult(response);
+    } catch (cause) {
+      setResult(null);
+      setError(typeof cause === "string" ? cause : "تعذر حساب الزكاة باستخدام محرك Rust.");
+    } finally {
+      setIsCalculating(false);
     }
+  }
+
+  function clearForm() {
+    setFields(initial);
+    setGoldGramPrice("");
+    setResult(null);
+    setError("");
   }
 
   return (
@@ -91,8 +111,8 @@ export default function App() {
         </div>
         <label className="field-label" htmlFor="gold-price">سعر الجرام بالجنيه المصري</label>
         <input id="gold-price" inputMode="decimal" value={goldGramPrice}
-          onChange={(e) => setGoldGramPrice(e.target.value)} placeholder="أدخل السعر الحالي يدويًا" />
-        <div className="nisab-value">النصاب المرجعي: {goldGramPrice ? formatEgp(cashNisab) : "أدخل سعر الجرام أولاً"} <small>(85 جرامًا × سعر الجرام)</small></div>
+          onChange={(e) => { setGoldGramPrice(e.target.value); setResult(null); setError(""); }} placeholder="أدخل السعر الحالي يدويًا" />
+        <div className="nisab-value">يحدد Rust النصاب المرجعي: 85 جرامًا × سعر الجرام</div>
       </Card>
 
       <div className="section-title">
@@ -137,21 +157,29 @@ export default function App() {
           <div><span className="section-kicker">ملخص الحساب التقديري</span><h2>الزكاة المستحقة</h2></div>
           <div className="result-icon"><Calculator size={24} /></div>
         </div>
-        <div className="total-amount">{formatEgp(result.totalZakat)}</div>
+        <div className="total-amount">{result ? formatEgpMinor(result.totalZakatMinor) : "—"}</div>
         <p className="result-caption">إجمالي الزكاة على البنود التي بلغت النصاب واكتمل حولها وفق المدخلات.</p>
         <div className="result-breakdown">
-          {result.items.map((item) => (
-            <div className="breakdown-row" key={item.kind}>
-              <div><strong>{item.label}</strong><small>{item.reason}</small></div>
-              <strong>{formatEgp(item.zakat)}</strong>
+          {result?.items.map((item) => (
+            <div className="breakdown-row" key={item.label}>
+              <div>
+                <strong>{item.label}</strong>
+                <small>الصافي: {formatEgpMinor(item.netValueMinor)}</small>
+                {item.nisabMinor && <small>النصاب: {formatEgpMinor(item.nisabMinor)}</small>}
+                <small>{item.reason}</small>
+              </div>
+              <strong>{formatEgpMinor(item.zakatMinor)}</strong>
             </div>
           ))}
         </div>
         <div className="result-actions">
-          <Button onClick={calculateWithRust}><Calculator size={17} /> إعادة الحساب بمحرك Rust</Button>
-          <Button variant="secondary" onClick={() => { setFields(initial); setGoldGramPrice(""); setNotice(""); setBackendResult(null); }}>مسح البيانات</Button>
+          <Button onClick={calculateWithRust} disabled={isCalculating}>
+            <Calculator size={17} /> {isCalculating ? "جارٍ الحساب..." : "أحسب الزكاة"}
+          </Button>
+          <Button variant="secondary" onClick={clearForm}>مسح البيانات</Button>
         </div>
-        {notice && <p className="status-note" role="status">{notice} {backendResult && `الإجمالي من Rust: ${formatEgp(backendResult.totalZakat)}`}</p>}
+        {!result && !error && <p className="status-note" role="status">أدخل البيانات ثم اضغط «أحسب الزكاة» لعرض نتيجة محرك Rust.</p>}
+        {error && <p className="status-note" role="alert">{error}</p>}
       </Card>
 
       <Card className="disclaimer">
