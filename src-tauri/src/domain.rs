@@ -131,12 +131,27 @@ pub fn calculate(
     let mut total_zakat_minor = 0_i64;
     let mut total_eligible_value_minor = 0_i64;
     let mut items = Vec::with_capacity(inputs.len());
+    let mut cash_and_trade_minor = 0_i64;
+    let mut cash_and_trade_hawl_complete = true;
+    let mut has_cash_and_trade_value = false;
 
     for item in inputs {
         let value = parse_minor_units(&item.value, &item.label, "القيمة")?;
         let debt = parse_minor_units(&item.debt, &item.label, "الدين")?;
         let manual_nisab = parse_minor_units(&item.nisab_value, &item.label, "النصاب")?;
         let net = value.saturating_sub(debt);
+
+        if matches!(item.kind, AssetKind::Cash | AssetKind::Property) {
+            has_cash_and_trade_value |= value > 0;
+            cash_and_trade_minor = cash_and_trade_minor
+                .checked_add(net)
+                .ok_or(CalculationError::CalculationOverflow)?;
+            if value > 0 && !item.hawl_complete {
+                cash_and_trade_hawl_complete = false;
+            }
+            continue;
+        }
+
         let nisab = nisab_minor(&item.kind, manual_nisab, parsed_gold_price)?;
         let reached_nisab = nisab.map(|threshold| net >= threshold).unwrap_or(false);
         let eligible = reached_nisab && item.hawl_complete;
@@ -154,14 +169,7 @@ pub fn calculate(
         } else {
             "اكتمل النصاب والحول"
         };
-        let zakat = if eligible {
-            let quotient = net / 40;
-            quotient
-                .checked_add(i64::from(net % 40 >= 20))
-                .ok_or(CalculationError::CalculationOverflow)?
-        } else {
-            0
-        };
+        let zakat = if eligible { zakat_minor(net)? } else { 0 };
         if eligible {
             total_eligible_value_minor = total_eligible_value_minor
                 .checked_add(net)
@@ -181,11 +189,59 @@ pub fn calculate(
         });
     }
 
+    if has_cash_and_trade_value {
+        let nisab = nisab_minor(&AssetKind::Cash, 0, parsed_gold_price)?;
+        let reached_nisab = nisab
+            .map(|threshold| cash_and_trade_minor >= threshold)
+            .unwrap_or(false);
+        let eligible = reached_nisab && cash_and_trade_hawl_complete;
+        let reason = if nisab.is_none() {
+            "أدخل سعر جرام الذهب عيار 21 لتحديد النصاب"
+        } else if !reached_nisab {
+            "لم يبلغ مجموع النقد وعروض التجارة النصاب المحدد"
+        } else if !cash_and_trade_hawl_complete {
+            "بلغ المجموع النصاب، لكن لم يكتمل الحول على جميع الأموال الداخلة في الحساب"
+        } else {
+            "بلغ مجموع النقد وعروض التجارة النصاب واكتمل الحول على الجميع"
+        };
+        let zakat = if eligible {
+            zakat_minor(cash_and_trade_minor)?
+        } else {
+            0
+        };
+        if eligible {
+            total_eligible_value_minor = total_eligible_value_minor
+                .checked_add(cash_and_trade_minor)
+                .ok_or(CalculationError::CalculationOverflow)?;
+        }
+        total_zakat_minor = total_zakat_minor
+            .checked_add(zakat)
+            .ok_or(CalculationError::CalculationOverflow)?;
+        items.insert(
+            0,
+            AssetResult {
+                label: "النقد وعروض التجارة".to_string(),
+                net_value_minor: cash_and_trade_minor.to_string(),
+                nisab_minor: nisab.map(|amount| amount.to_string()),
+                eligible,
+                zakat_minor: zakat.to_string(),
+                reason: reason.to_string(),
+            },
+        );
+    }
+
     Ok(CalculationResult {
         items,
         total_zakat_minor: total_zakat_minor.to_string(),
         total_eligible_value_minor: total_eligible_value_minor.to_string(),
     })
+}
+
+fn zakat_minor(net: i64) -> Result<i64, CalculationError> {
+    let quotient = net / 40;
+    quotient
+        .checked_add(i64::from(net % 40 >= 20))
+        .ok_or(CalculationError::CalculationOverflow)
 }
 
 #[cfg(test)]
@@ -253,6 +309,54 @@ mod tests {
             calculate(vec![asset(AssetKind::Cash, "85000", "", true, "0")], "1000").unwrap();
         assert_eq!(result.items[0].nisab_minor.as_deref(), Some("8500000"));
         assert_eq!(result.total_zakat_minor, "212500");
+    }
+
+    #[test]
+    fn cash_and_trade_values_are_combined_for_a_single_nisab_test() {
+        let result = calculate(
+            vec![
+                asset(AssetKind::Cash, "50000", "", true, "0"),
+                asset(AssetKind::Property, "35000", "", true, "0"),
+            ],
+            "1000",
+        )
+        .unwrap();
+
+        assert_eq!(result.items[0].label, "النقد وعروض التجارة");
+        assert!(result.items[0].eligible);
+        assert_eq!(result.items[0].net_value_minor, "8500000");
+        assert_eq!(result.items[0].zakat_minor, "212500");
+        assert_eq!(result.total_zakat_minor, "212500");
+    }
+
+    #[test]
+    fn combined_cash_and_trade_requires_hawl_on_each_nonzero_asset() {
+        let result = calculate(
+            vec![
+                asset(AssetKind::Cash, "50000", "", true, "0"),
+                asset(AssetKind::Property, "35000", "", false, "0"),
+            ],
+            "1000",
+        )
+        .unwrap();
+
+        assert!(!result.items[0].eligible);
+        assert_eq!(result.items[0].zakat_minor, "0");
+    }
+
+    #[test]
+    fn combined_cash_and_trade_rounds_once_for_the_combined_base() {
+        let result = calculate(
+            vec![
+                asset(AssetKind::Cash, "0.20", "", true, "0"),
+                asset(AssetKind::Property, "0.20", "", true, "0"),
+                asset(AssetKind::Cash, "0.45", "", true, "0"),
+            ],
+            "0.01",
+        )
+        .unwrap();
+
+        assert_eq!(result.items[0].zakat_minor, "2");
     }
 
     #[test]
